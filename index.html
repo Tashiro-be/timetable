@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>時間割ビューア</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@300;400;500;700&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #f5f4f0;
+    --surface: #ffffff;
+    --border: #e2e0d8;
+    --text: #1a1917;
+    --muted: #7a786f;
+    --accent: #2d5be3;
+    --cat-1: #dbeafe; --cat-1t: #1e40af;
+    --cat-2: #ede9fe; --cat-2t: #5b21b6;
+    --cat-3: #dcfce7; --cat-3t: #166534;
+    --cat-4: #fef9c3; --cat-4t: #854d0e;
+    --req:   #fee2e2; --reqt:   #991b1b;
+    --default: #f1f0ec; --defaultt: #44403c;
+    --radius: 8px;
+    --cell-h: 80px;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'Noto Sans JP', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    padding: 24px 20px;
+  }
+
+  /* ── Setup screen ── */
+  #setup {
+    max-width: 460px;
+    margin: 80px auto;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 36px 32px;
+  }
+  #setup h1 { font-size: 20px; font-weight: 700; margin-bottom: 6px; }
+  #setup p  { font-size: 13px; color: var(--muted); margin-bottom: 28px; line-height: 1.7; }
+  #setup label { display: block; font-size: 12px; font-weight: 500; color: var(--muted); margin-bottom: 6px; letter-spacing: .05em; text-transform: uppercase; }
+  #setup input {
+    width: 100%; border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 10px 12px; font-size: 13px; font-family: 'DM Mono', monospace;
+    background: var(--bg); color: var(--text); margin-bottom: 20px;
+    outline: none; transition: border-color .15s;
+  }
+  #setup input:focus { border-color: var(--accent); }
+  #startBtn {
+    width: 100%; padding: 11px; background: var(--text); color: #fff;
+    border: none; border-radius: var(--radius); font-size: 14px; font-weight: 500;
+    cursor: pointer; transition: opacity .15s;
+  }
+  #startBtn:hover { opacity: .85; }
+  #setupErr { font-size: 12px; color: #dc2626; margin-top: 12px; display: none; }
+
+  /* ── Main ── */
+  #main { display: none; max-width: 900px; margin: 0 auto; }
+
+  header {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 20px; flex-wrap: wrap; gap: 12px;
+  }
+  header h1 { font-size: 18px; font-weight: 700; }
+
+  .filters { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .filters select {
+    font-size: 12px; padding: 7px 10px; border: 1px solid var(--border);
+    border-radius: var(--radius); background: var(--surface); color: var(--text);
+    font-family: 'Noto Sans JP', sans-serif; outline: none; cursor: pointer;
+  }
+  .reload-btn {
+    font-size: 12px; padding: 7px 14px; border: 1px solid var(--border);
+    border-radius: var(--radius); background: var(--surface); color: var(--muted);
+    cursor: pointer; transition: all .15s;
+  }
+  .reload-btn:hover { border-color: var(--text); color: var(--text); }
+
+  /* ── Grid ── */
+  .grid-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: separate; border-spacing: 6px; min-width: 560px; }
+
+  th {
+    font-size: 12px; font-weight: 500; color: var(--muted);
+    padding: 4px 8px; text-align: center;
+    background: transparent; letter-spacing: .06em;
+  }
+  th.period-head { width: 48px; }
+
+  td.period-cell {
+    font-size: 11px; color: var(--muted); text-align: center;
+    font-family: 'DM Mono', monospace; vertical-align: middle;
+    background: transparent;
+  }
+  td.slot {
+    height: var(--cell-h); vertical-align: top;
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 4px; position: relative;
+  }
+  td.slot.today { border-color: var(--accent); border-width: 1.5px; }
+
+  .card {
+    border-radius: 6px; padding: 6px 8px; height: 100%;
+    display: flex; flex-direction: column; gap: 2px;
+    cursor: default; transition: filter .15s;
+    overflow: hidden;
+  }
+  .card:hover { filter: brightness(.96); }
+  .card-name { font-size: 12px; font-weight: 500; line-height: 1.3; }
+  .card-sub  { font-size: 10px; opacity: .75; }
+  .badge {
+    display: inline-block; font-size: 9px; padding: 1px 5px;
+    border-radius: 3px; margin-top: auto; align-self: flex-start; font-weight: 500;
+  }
+
+  /* ── Legend ── */
+  .legend {
+    display: flex; gap: 12px; flex-wrap: wrap; margin-top: 16px;
+    padding: 14px 16px; background: var(--surface);
+    border: 1px solid var(--border); border-radius: var(--radius);
+  }
+  .legend-item { display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--muted); }
+  .legend-dot { width: 10px; height: 10px; border-radius: 2px; flex-shrink: 0; }
+
+  /* ── Loading / empty ── */
+  #loading {
+    text-align: center; padding: 60px 20px;
+    font-size: 13px; color: var(--muted); display: none;
+  }
+  .spinner {
+    width: 28px; height: 28px; border: 2px solid var(--border);
+    border-top-color: var(--text); border-radius: 50%;
+    animation: spin .7s linear infinite; margin: 0 auto 12px;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  #emptyMsg {
+    text-align: center; padding: 40px; font-size: 13px;
+    color: var(--muted); display: none;
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius);
+  }
+
+  /* ── 集中講義 overflow area ── */
+  .intensive-wrap {
+    margin-top: 16px; background: var(--surface);
+    border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 14px 16px; display: none;
+  }
+  .intensive-wrap h2 { font-size: 12px; font-weight: 500; color: var(--muted); margin-bottom: 10px; letter-spacing:.05em; text-transform: uppercase; }
+  .intensive-list { display: flex; flex-wrap: wrap; gap: 6px; }
+  .intensive-card {
+    padding: 6px 10px; border-radius: 6px; font-size: 11px; font-weight: 500;
+  }
+
+  /* Color classes */
+  .col-1 { background: var(--cat-1); color: var(--cat-1t); }
+  .col-2 { background: var(--cat-2); color: var(--cat-2t); }
+  .col-3 { background: var(--cat-3); color: var(--cat-3t); }
+  .col-4 { background: var(--cat-4); color: var(--cat-4t); }
+  .col-req { background: var(--req); color: var(--reqt); }
+  .col-def { background: var(--default); color: var(--defaultt); }
+</style>
+</head>
+<body>
+
+<!-- ① Setup -->
+<div id="setup">
+  <h1>📚 時間割ビューア</h1>
+  <p>Notion インテグレーショントークンを入力してください。<br>入力した情報はブラウザ内にのみ保存されます。</p>
+  <label>Notion API トークン</label>
+  <input type="password" id="tokenInput" placeholder="secret_xxxxxxxxxxxx" />
+  <button id="startBtn" onclick="start()">読み込む</button>
+  <p id="setupErr"></p>
+</div>
+
+<!-- ② Main -->
+<div id="main">
+  <div id="loading"><div class="spinner"></div>Notionからデータを取得中...</div>
+
+  <header>
+    <h1>📚 時間割</h1>
+    <div class="filters">
+      <select id="filterYear" onchange="render()"><option value="">全年度</option></select>
+      <select id="filterSemester" onchange="render()">
+        <option value="">全学期</option>
+        <option>前期</option><option>後期</option><option>通年</option>
+        <option>春学期</option><option>夏学期</option><option>秋学期</option><option>冬学期</option>
+      </select>
+      <button class="reload-btn" onclick="fetchData()">再読み込み ↺</button>
+    </div>
+  </header>
+
+  <div class="grid-wrap">
+    <table id="tbl"></table>
+  </div>
+  <div id="emptyMsg">該当する授業が見つかりません</div>
+
+  <div class="intensive-wrap" id="intensiveWrap">
+    <h2>集中講義</h2>
+    <div class="intensive-list" id="intensiveList"></div>
+  </div>
+
+  <div class="legend" id="legend"></div>
+</div>
+
+<script>
+const DB_ID = '4d7923106c17428ab611099264fb6d45';
+const PROXY = 'https://corsproxy.io/?';
+const DAYS    = ['月','火','水','木','金'];
+const PERIODS = ['1限','2限','3限','4限','5限'];
+
+const CAT_MAP = {
+  '高等専門科目':             { cls: 'col-1', dot: '#3b82f6' },
+  '先端科目':                 { cls: 'col-2', dot: '#8b5cf6' },
+  '能力開発特別スケーリング科目': { cls: 'col-3', dot: '#22c55e' },
+  '異分野科目':               { cls: 'col-4', dot: '#f59e0b' },
+};
+
+let TOKEN = '';
+let allClasses = [];
+const todayDay = ['日','月','火','水','木','金','土'][new Date().getDay()];
+
+function start() {
+  TOKEN = document.getElementById('tokenInput').value.trim();
+  if (!TOKEN.startsWith('secret_') && !TOKEN.startsWith('ntn_')) {
+    const e = document.getElementById('setupErr');
+    e.style.display = 'block';
+    e.textContent = 'トークンは secret_ または ntn_ で始まる文字列です。確認してください。';
+    return;
+  }
+  localStorage.setItem('notion_timetable_token', TOKEN);
+  document.getElementById('setup').style.display = 'none';
+  document.getElementById('main').style.display = 'block';
+  fetchData();
+}
+
+async function fetchData() {
+  document.getElementById('loading').style.display = 'block';
+  document.getElementById('tbl').innerHTML = '';
+  document.getElementById('emptyMsg').style.display = 'none';
+
+  const url = PROXY + encodeURIComponent(`https://api.notion.com/v1/databases/${DB_ID}/query`);
+  let results = [], cursor = undefined;
+
+  try {
+    do {
+      const body = cursor ? { start_cursor: cursor } : {};
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Authorization': 'Bearer ' + TOKEN,
+          'Notion-Version': '2022-06-28',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(body)
+      });
+      if (!res.ok) throw new Error('API error: ' + res.status);
+      const data = await res.json();
+      results = results.concat(data.results || []);
+      cursor = data.has_more ? data.next_cursor : undefined;
+    } while (cursor);
+
+    allClasses = results.map(parseRow).filter(Boolean);
+
+    const years = [...new Set(allClasses.map(c => c.year).filter(Boolean))].sort();
+    const sel = document.getElementById('filterYear');
+    const cur = sel.value;
+    sel.innerHTML = '<option value="">全年度</option>';
+    years.forEach(y => {
+      const o = document.createElement('option');
+      o.value = y; o.textContent = y + '年度';
+      if (String(y) === cur) o.selected = true;
+      sel.appendChild(o);
+    });
+
+    render();
+  } catch(e) {
+    alert('データ取得に失敗しました。\nトークンとインテグレーション接続を確認してください。\n\n' + e.message);
+    console.error(e);
+  } finally {
+    document.getElementById('loading').style.display = 'none';
+  }
+}
+
+function parseRow(page) {
+  const p = page.properties;
+  const get = (key, type) => {
+    const prop = p[key];
+    if (!prop) return '';
+    if (type === 'title') return prop.title?.map(t => t.plain_text).join('') || '';
+    if (type === 'text')  return prop.rich_text?.map(t => t.plain_text).join('') || '';
+    if (type === 'select') return prop.select?.name || '';
+    if (type === 'multi') return (prop.multi_select || []).map(s => s.name);
+    if (type === 'number') return prop.number ?? '';
+    if (type === 'url')  return prop.url || '';
+    return '';
+  };
+  return {
+    name:       get('科目名', 'title'),
+    teacher:    get('教員名', 'text'),
+    room:       get('教室', 'text'),
+    day:        get('曜日', 'select'),
+    period:     get('時限', 'select'),
+    credits:    get('単位数', 'number'),
+    type:       get('必修・選択区分', 'select'),
+    categories: get('科目分類', 'multi'),
+    semester:   get('学期', 'select'),
+    year:       get('年度', 'number'),
+    syllabus:   get('シラバスURL', 'url'),
+  };
+}
+
+function getColor(cls) {
+  if (cls.categories && cls.categories.length > 0) {
+    return CAT_MAP[cls.categories[0]] || { cls: 'col-def', dot: '#a8a29e' };
+  }
+  if (cls.type === '必修') return { cls: 'col-req', dot: '#ef4444' };
+  return { cls: 'col-def', dot: '#a8a29e' };
+}
+
+function render() {
+  const semFilter  = document.getElementById('filterSemester').value;
+  const yearFilter = document.getElementById('filterYear').value;
+
+  const filtered = allClasses.filter(c => {
+    if (semFilter  && c.semester !== semFilter)        return false;
+    if (yearFilter && String(c.year) !== yearFilter)   return false;
+    return true;
+  });
+
+  // build map
+  const map = {};
+  const intensive = [];
+  filtered.forEach(cls => {
+    if (cls.day === '集中講義' || !cls.day || !cls.period) {
+      if (cls.name) intensive.push(cls);
+      return;
+    }
+    const key = cls.day + '|' + cls.period;
+    if (!map[key]) map[key] = [];
+    map[key].push(cls);
+  });
+
+  // table
+  const tbl = document.getElementById('tbl');
+  if (filtered.length === 0) {
+    tbl.innerHTML = '';
+    document.getElementById('emptyMsg').style.display = 'block';
+  } else {
+    document.getElementById('emptyMsg').style.display = 'none';
+    let html = '<thead><tr><th class="period-head"></th>';
+    DAYS.forEach(d => html += `<th>${d}</th>`);
+    html += '</tr></thead><tbody>';
+    PERIODS.forEach(p => {
+      html += `<tr><td class="period-cell">${p}</td>`;
+      DAYS.forEach(d => {
+        const isToday = d === todayDay;
+        html += `<td class="slot${isToday ? ' today' : ''}">`;
+        (map[d + '|' + p] || []).forEach(cls => {
+          const col = getColor(cls);
+          html += `<div class="card ${col.cls}">`;
+          html += `<div class="card-name">${cls.name}</div>`;
+          if (cls.teacher) html += `<div class="card-sub">${cls.teacher}</div>`;
+          if (cls.room)    html += `<div class="card-sub">${cls.room}</div>`;
+          if (cls.type)    html += `<span class="badge ${col.cls}">${cls.type}</span>`;
+          html += '</div>';
+        });
+        html += '</td>';
+      });
+      html += '</tr>';
+    });
+    html += '</tbody>';
+    tbl.innerHTML = html;
+  }
+
+  // intensive
+  const iw = document.getElementById('intensiveWrap');
+  const il = document.getElementById('intensiveList');
+  if (intensive.length > 0) {
+    iw.style.display = 'block';
+    il.innerHTML = intensive.map(cls => {
+      const col = getColor(cls);
+      return `<div class="intensive-card ${col.cls}">${cls.name}${cls.teacher ? ' — ' + cls.teacher : ''}</div>`;
+    }).join('');
+  } else {
+    iw.style.display = 'none';
+  }
+
+  // legend
+  const usedCats = [...new Set(filtered.flatMap(c => c.categories || []))];
+  const legend = document.getElementById('legend');
+  if (usedCats.length === 0) { legend.innerHTML = ''; return; }
+  legend.innerHTML = usedCats.map(cat => {
+    const col = CAT_MAP[cat] || { dot: '#a8a29e' };
+    return `<div class="legend-item"><div class="legend-dot" style="background:${col.dot}"></div>${cat}</div>`;
+  }).join('');
+}
+
+// restore token from localStorage
+window.addEventListener('DOMContentLoaded', () => {
+  const saved = localStorage.getItem('notion_timetable_token');
+  if (saved) { document.getElementById('tokenInput').value = saved; }
+});
+</script>
+</body>
+</html>
